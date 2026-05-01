@@ -1,0 +1,39 @@
+/* Custom dark mode for Swagger UI (Flasgger) */
+body, .swagger-ui {
+  background: #181a1b !important;
+  color: #e8e6e3 !important;
+}
+.swagger-ui .topbar {
+  background: #23272a !important;
+}
+.swagger-ui .info, .swagger-ui .opblock-tag {
+  color: #e8e6e3 !important;
+}
+.swagger-ui .opblock {
+  background: #23272a !important;
+  border-color: #444 !important;
+}
+.swagger-ui .opblock .opblock-summary {
+  background: #23272a !important;
+  color: #e8e6e3 !important;
+}
+.swagger-ui .opblock .opblock-summary-method {
+  color: #fff !important;
+}
+.swagger-ui .opblock .opblock-summary-path {
+  color: #8ab4f8 !important;
+}
+.swagger-ui .btn {
+  background: #23272a !important;
+  color: #e8e6e3 !important;
+  border-color: #444 !important;
+}
+.swagger-ui input, .swagger-ui textarea {
+  background: #23272a !important;
+  color: #e8e6e3 !important;
+  border-color: #444 !important;
+}
+.swagger-ui .responses-table {
+  background: #23272a !important;
+  color: #e8e6e3 !important;
+}

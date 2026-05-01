@@ -1,0 +1,24 @@
+FROM ubuntu:22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3 \
+    g++ \
+    default-jdk \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create non-root user for running untrusted code
+RUN useradd -m -s /bin/bash runner
+
+WORKDIR /app
+COPY app/executor.py executor.py
+
+# Pre-create directories owned by runner
+RUN mkdir -p /tmp/run && chown runner:runner /tmp/run && chmod 770 /tmp/run
+
+USER runner
+
+# The container will stay alive and wait for instructions, or we just run it with a payload
+CMD ["python3", "executor.py"]

@@ -1,0 +1,30 @@
+version: '3.8'
+
+services:
+  code-judge:
+    build: .
+    container_name: code-judge-engine
+    ports:
+      - "5000:5000"
+    restart: unless-stopped
+    environment:
+      - PYTHONUNBUFFERED=1
+      - EXECUTOR_POOL_SIZE=8       # pre-warmed executor containers
+      - CONTAINER_MEMORY=512m      # memory cap per executor container
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /usr/bin/docker:/usr/bin/docker:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s            # extra time for pool init on first boot
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 1G
+        reservations:
+          cpus: '1.0'
+          memory: 512M

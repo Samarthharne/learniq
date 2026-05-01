@@ -1,0 +1,240 @@
+##############################################################################
+#  Learn-IQ — Production Docker Compose
+#  Designed for ~1 000 concurrent users
+#
+#  Usage:
+#    docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+#
+#  Scale on the fly:
+#    docker compose -f docker-compose.prod.yml up -d --scale backend=5
+#    docker compose -f docker-compose.prod.yml up -d --scale code-judge=3
+##############################################################################
+
+x-logging: &logging
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  # ═══════════════════════════════════════════════════════════════════════════
+  #  NGINX  —  Reverse proxy · Load balancer · Rate limiter · SSL termination
+  # ═══════════════════════════════════════════════════════════════════════════
+  nginx:
+    <<: [*restart, *logging]
+    build:
+      context: ./nginx
+      dockerfile: Dockerfile
+    ports:
+      - "${NGINX_HTTP_PORT:-80}:80"
+      - "${NGINX_HTTPS_PORT:-443}:443"
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_started
+      code-judge:
+        condition: service_healthy
+    networks:
+      - frontend-net
+      - backend-net
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 512M
+        reservations:
+          cpus: "0.25"
+          memory: 64M
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  #  FRONTEND  —  Static React SPA served by lightweight Nginx
+  # ═══════════════════════════════════════════════════════════════════════════
+  frontend:
+    <<: [*restart, *logging]
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ""          # empty → relative URLs through nginx proxy
+    networks:
+      - frontend-net
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  #  BACKEND  —  Flask API · Gunicorn + Eventlet · SocketIO via Redis pub/sub
+  #
+  #  Each replica: 3 eventlet workers × 1 000 green-thread connections
+  #  3 replicas  = 9 000 concurrent connections capacity
+  # ═══════════════════════════════════════════════════════════════════════════
+  backend:
+    <<: [*restart, *logging]
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      - FLASK_ENV=production
+      - SECRET_KEY=${SECRET_KEY:?Set SECRET_KEY in .env.production}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env.production}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-learniq}:${POSTGRES_PASSWORD:-learniq_secret}@postgres:5432/${POSTGRES_DB:-learniq}
+      - REDIS_URL=redis://redis:6379/0
+      - OJ_SERVICE_URL=http://code-judge:5000
+      - CORS_ORIGINS=${CORS_ORIGINS:-*}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GUNICORN_WORKERS=${BACKEND_WORKERS:-3}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - backend-net
+    deploy:
+      replicas: ${BACKEND_REPLICAS:-3}
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 512M
+        reservations:
+          cpus: "0.25"
+          memory: 256M
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8001/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  #  CODE JUDGE  —  Sandboxed code execution with pre-warmed Docker pool
+  #
+  #  Each replica: 1 gthread worker × 64 threads, pool of 24 executor containers
+  #  2 replicas  = 48 concurrent code executions
+  # ═══════════════════════════════════════════════════════════════════════════
+  code-judge:
+    <<: [*restart, *logging]
+    build:
+      context: ./code-execution-api
+      dockerfile: Dockerfile
+    environment:
+      - PYTHONUNBUFFERED=1
+      - EXECUTOR_POOL_SIZE=${EXECUTOR_POOL_SIZE:-24}
+      - CONTAINER_MEMORY=${EXECUTOR_MEMORY:-256m}
+      - GUNICORN_THREADS=${JUDGE_THREADS:-64}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - backend-net
+    deploy:
+      replicas: ${JUDGE_REPLICAS:-2}
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1G
+        reservations:
+          cpus: "0.5"
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  #  POSTGRESQL  —  Primary datastore, tuned for 1 000 concurrent users
+  # ═══════════════════════════════════════════════════════════════════════════
+  postgres:
+    <<: [*restart, *logging]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-learniq}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-learniq_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-learniq}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+    command: postgres -c config_file=/etc/postgresql/postgresql.conf
+    networks:
+      - backend-net
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1G
+        reservations:
+          cpus: "0.5"
+          memory: 512M
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-learniq}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  #  REDIS  —  SocketIO message queue · Session cache · Rate-limit state
+  # ═══════════════════════════════════════════════════════════════════════════
+  redis:
+    <<: [*restart, *logging]
+    image: redis:7-alpine
+    command: >
+      redis-server
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+      --appendonly yes
+      --appendfsync everysec
+      --tcp-backlog 511
+      --timeout 300
+      --tcp-keepalive 60
+      --save 60 1000
+    volumes:
+      - redis_data:/data
+    networks:
+      - backend-net
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 300M
+        reservations:
+          cpus: "0.1"
+          memory: 128M
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  VOLUMES
+# ═══════════════════════════════════════════════════════════════════════════
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  NETWORKS  —  Isolate frontend from backend internals
+# ═══════════════════════════════════════════════════════════════════════════
+networks:
+  frontend-net:
+    driver: bridge
+  backend-net:
+    driver: bridge
