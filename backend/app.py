@@ -1,6 +1,16 @@
 # app.py
-import eventlet
-eventlet.monkey_patch()
+import os
+import sys
+
+# eventlet does not support Python 3.13+ threading internals; use threading mode there.
+if 'SOCKETIO_ASYNC_MODE' not in os.environ:
+    os.environ['SOCKETIO_ASYNC_MODE'] = (
+        'threading' if sys.version_info >= (3, 13) else 'eventlet'
+    )
+if os.environ.get('SOCKETIO_ASYNC_MODE') == 'eventlet':
+    import eventlet
+    eventlet.monkey_patch()
+
 from flask import Flask, request
 from flasgger import Swagger
 from flask_cors import CORS
@@ -8,12 +18,18 @@ from flask_jwt_extended import JWTManager
 from config import config
 from models import db, User, Classroom, Enrollment, BatchStudent, Contest
 from extensions import socketio
-import os
 
 
 def create_app(config_name='default'):
     app = Flask(__name__)
     app.config.from_object(config[config_name])
+    if config_name == 'production':
+        for key in ('SECRET_KEY', 'JWT_SECRET_KEY'):
+            if key not in os.environ or not os.environ[key]:
+                raise RuntimeError(
+                    f'{key} must be set in the environment when FLASK_ENV=production'
+                )
+            app.config[key] = os.environ[key]
     if app.config.get('TESTING'):
         app.config.update(JWT_SECRET_KEY='test-secret-key', JWT_ACCESS_TOKEN_EXPIRES=False)
 

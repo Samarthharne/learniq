@@ -38,10 +38,6 @@ class DevelopmentConfig(Config):
 class ProductionConfig(Config):
     DEBUG = False
 
-    # In production, secrets MUST come from env — crash if missing
-    SECRET_KEY = os.environ['SECRET_KEY']
-    JWT_SECRET_KEY = os.environ['JWT_SECRET_KEY']
-
     # Tighter JWT expiry in production (24 hours, configurable)
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(seconds=int(os.getenv('JWT_ACCESS_TOKEN_EXPIRES', 86400)))
 
