@@ -123,6 +123,21 @@ def create_app(config_name='default'):
         """
         return {'status': 'healthy', 'service': 'LMS Backend'}, 200
 
+    @app.route('/', methods=['GET'])
+    def browser_root():
+        """Explain that this process is API-only (avoids a blank tab at :8001)."""
+        html = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Learn IQ — API</title>
+<style>body{font-family:system-ui,Segoe UI,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem;line-height:1.55;color:#1a1a1a}a{color:#2563eb}code{font-size:.9em}</style>
+</head><body>
+<h1>Learn IQ API</h1>
+<p>This address is the <strong>backend only</strong> (REST + Socket.IO). The web app is not served here.</p>
+<p><strong>Local app:</strong> <a href="http://127.0.0.1:5173">http://127.0.0.1:5173</a> — run <code>npm run dev</code> in the <code>frontend/</code> folder.</p>
+<p><a href="/api/docs/">API documentation</a> · <a href="/api/health">Health check</a></p>
+</body></html>"""
+        return html, 200, {'Content-Type': 'text/html; charset=utf-8'}
+
     @app.errorhandler(404)
     def not_found(_):
         return {'error': 'Resource not found'}, 404

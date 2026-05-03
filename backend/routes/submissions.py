@@ -63,14 +63,36 @@ def _validate_submission_data(data, assignment, current_user, check_attempts=Fal
     return None, True
 
 
+# Judge waits up to 90s for an executor; client must not time out first
+_OJ_REQUEST_TIMEOUT = 95
+
+
 def _call_oj(code, language, test_cases, memory_limit):
     url = f"{current_app.config['OJ_SERVICE_URL']}/execute"
     payload = {'sourceCode': code, 'language': language,
                'test_cases': [{'input': tc.input, 'expected_output': tc.expected_output} for tc in test_cases],
                'memory_limit': memory_limit}
-    resp = http_requests.post(url, json=payload, timeout=30)
+    resp = http_requests.post(url, json=payload, timeout=_OJ_REQUEST_TIMEOUT)
     resp.raise_for_status()
     return resp.json()  # full response; callers must handle compilationError
+
+
+def _oj_unavailable_response(exc):
+    """503 helper — log detail, return a clearer message when possible."""
+    if isinstance(exc, http_requests.exceptions.ConnectionError):
+        current_app.logger.error(f'OJ connection failed (is Docker + code-judge up?): {exc}')
+        return jsonify({
+            'error': 'Cannot reach the code judge. Start Docker Desktop, then run '
+                     '`docker compose up -d` in the `code-execution-api` folder.',
+        }), 503
+    if isinstance(exc, http_requests.exceptions.Timeout):
+        current_app.logger.error(f'OJ request timed out after {_OJ_REQUEST_TIMEOUT}s: {exc}')
+        return jsonify({'error': 'Code execution service timed out — try again.'}), 503
+    if isinstance(exc, http_requests.exceptions.HTTPError) and exc.response is not None:
+        current_app.logger.error(f'OJ HTTP {exc.response.status_code}: {exc.response.text[:500]}')
+    else:
+        current_app.logger.error(f'OJ service error: {exc}')
+    return jsonify({'error': 'Code execution service is temporarily unavailable'}), 503
 
 
 @submissions_bp.route('/run', methods=['POST'])
@@ -108,9 +130,8 @@ def run_code(current_user):
 
     try:
         oj_resp = _call_oj(data['code'], data['language'], samples, assignment.memory_limit)
-    except Exception as e:
-        current_app.logger.error(f'OJ service error during /run: {e}')
-        return jsonify({'error': 'Code execution service is temporarily unavailable'}), 503
+    except (http_requests.exceptions.RequestException, ValueError, KeyError) as e:
+        return _oj_unavailable_response(e)
 
     if oj_resp.get('compilationError'):
         return jsonify({'error': 'Compilation Error', 'details': oj_resp['compilationError']}), 400
@@ -212,10 +233,9 @@ def submit_code(current_user):
 
         try:
             oj_resp = _call_oj(data['code'], data['language'], test_cases, assignment.memory_limit)
-        except Exception as e:
+        except (http_requests.exceptions.RequestException, ValueError, KeyError) as e:
             db.session.rollback()
-            current_app.logger.error(f'OJ service error during /submit: {e}')
-            return jsonify({'error': 'Code execution service is temporarily unavailable'}), 503
+            return _oj_unavailable_response(e)
 
         # Re-check contest hasn't ended while OJ was executing (#18)
         if submission.contest_id:

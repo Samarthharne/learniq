@@ -8,7 +8,10 @@ from flask_socketio import SocketIO
 # so any backend replica can emit to any connected client.
 redis_url = os.environ.get('REDIS_URL')  # e.g. redis://redis:6379/0
 
-cors_origins = os.environ.get('CORS_ORIGINS', 'http://localhost:5173,http://localhost:3000')
+cors_origins = os.environ.get(
+    'CORS_ORIGINS',
+    'http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000',
+)
 
 _socketio_async = os.environ.get(
     'SOCKETIO_ASYNC_MODE',

@@ -11,9 +11,16 @@ LABEL version="1.0.0"
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
-    docker.io \
+    ca-certificates \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
+
+# Install Docker CLI binary (for docker exec/run via host Docker socket)
+RUN curl -fsSL "https://download.docker.com/linux/static/stable/x86_64/docker-27.4.0.tgz" -o /tmp/docker.tgz \
+    && tar -xzf /tmp/docker.tgz -C /tmp \
+    && mv /tmp/docker/docker /usr/local/bin/docker \
+    && chmod +x /usr/local/bin/docker \
+    && rm -rf /tmp/docker /tmp/docker.tgz
 
 # ============================================================================
 # SETUP APPLICATION
@@ -51,7 +58,9 @@ COPY gunicorn.conf.py .
 # Create non-root user for security (needs docker group for socket access)
 RUN groupadd -r appuser && useradd -r -g appuser -d /app appuser \
     && chown -R appuser:appuser /app
-USER appuser
+# Must access /var/run/docker.sock to create executor containers.
+# On Docker Desktop for Windows, matching socket group IDs is brittle, so run as root here.
+USER root
 
 # Gunicorn with gthread worker
 # - 1 worker: executor pool queue is process-local, must be single-process

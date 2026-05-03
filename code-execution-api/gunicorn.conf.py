@@ -24,7 +24,10 @@ timeout = 120               # compile + execute can take a while
 graceful_timeout = 30
 
 # ─── Pre-load ───────────────────────────────────────────────────────────────
-preload_app = True           # init pool once, share across threads
+# Keep preload off: scheduler worker threads are created at import time in app.py.
+# With preload enabled, threads start in the master process before fork and do not
+# process tasks in the worker process, leading to stuck queues / 503 busy responses.
+preload_app = False
 
 # ─── Logging ────────────────────────────────────────────────────────────────
 accesslog = "-"

@@ -65,7 +65,7 @@ pip install -r requirements.txt | grep -v "already satisfied"
 echo -e "${MAGENTA}Building Docker executor image (this handles isolation)...${NC}"
 docker build -t code-judge-executor -f Dockerfile.executor .
 
-PORT=8080 python3 app/app.py > ../code-execution.log 2>&1 &
+PORT=5000 python3 app/app.py > ../code-execution.log 2>&1 &
 CODE_EXEC_PID=$!
 deactivate
 cd ..
@@ -86,7 +86,7 @@ echo -e "${GREEN}Frontend started (PID: $FRONTEND_PID)${NC}"
 
 echo -e "\n${BLUE}=== All services are running ===${NC}"
 echo -e "${CYAN}Backend:         http://localhost:8001${NC}"
-echo -e "${CYAN}Code Execution:  http://localhost:8080${NC}"
+echo -e "${CYAN}Code Execution:  http://localhost:5000${NC}"
 echo -e "${CYAN}Frontend:        http://localhost:3000${NC}"
 echo -e "${CYAN}Test Panel API:  http://localhost:5050  (UI at /tests)${NC}"
 echo -e "${MAGENTA}Press Ctrl+C to stop all services${NC}"

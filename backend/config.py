@@ -14,11 +14,14 @@ class Config:
     JWT_SECRET_KEY = os.getenv('JWT_SECRET_KEY', 'jwt-secret-key')
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(seconds=int(os.getenv('JWT_ACCESS_TOKEN_EXPIRES', 604800)))
     
-    # OJ Service
-    OJ_SERVICE_URL = os.getenv('OJ_SERVICE_URL', 'http://localhost:8080')
+    # OJ Service (code-execution-api listens on 5000; 127.0.0.1 avoids Windows IPv6 localhost quirks)
+    OJ_SERVICE_URL = os.getenv('OJ_SERVICE_URL', 'http://127.0.0.1:5000')
     
-    # CORS
-    CORS_ORIGINS = os.getenv('CORS_ORIGINS', 'http://localhost:5173').split(',')
+    # CORS (127.0.0.1 vs localhost are different origins in browsers)
+    CORS_ORIGINS = os.getenv(
+        'CORS_ORIGINS',
+        'http://localhost:5173,http://127.0.0.1:5173',
+    ).split(',')
 
     # Password policy
     PASSWORD_MIN_LENGTH = 8
@@ -59,7 +62,7 @@ class TestingConfig(Config):
     JWT_SECRET_KEY = 'test-secret-key'
     JWT_ACCESS_TOKEN_EXPIRES = False
     WTF_CSRF_ENABLED = False
-    OJ_SERVICE_URL = 'http://localhost:8080'
+    OJ_SERVICE_URL = 'http://127.0.0.1:5000'
 
 config = {
     'development': DevelopmentConfig,
