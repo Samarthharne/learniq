@@ -1,0 +1,46 @@
+# Learn-IQ — PostgreSQL + Redis for local development (host runs Flask + Vite).
+#
+# Start Docker Desktop, then:
+#   docker compose -f docker-compose.dev-db.yml up -d
+#
+# Backend env (PowerShell example):
+#   $env:DATABASE_URL = "postgresql://learniq:learniq_secret@127.0.0.1:5432/learniq"
+#   $env:REDIS_URL = "redis://127.0.0.1:6379/0"
+#   $env:FLASK_ENV = "development"
+#   python app.py
+#
+# Defaults match docker-compose.prod.yml / .env.production.example.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: learniq
+      POSTGRES_PASSWORD: learniq_secret
+      POSTGRES_DB: learniq
+    ports:
+      - "5432:5432"
+    volumes:
+      - learniq_dev_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U learniq -d learniq"]
+      interval: 5s
+      timeout: 5s
+      retries: 8
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - learniq_dev_redis:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  learniq_dev_postgres:
+  learniq_dev_redis:
